@@ -728,7 +728,9 @@ fn parse_attribute(
         Some(
             String::from_utf16(
                 &encoded
-                    .chunks_exact(2)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .map(|b| u16::from_le_bytes([b[0], b[1]]))
                     .collect::<Vec<_>>(),
             )
@@ -924,7 +926,9 @@ pub fn parse_attribute_list(
                 return Err("ATTRIBUTE_LIST name extends beyond entry".into());
             }
             let utf16 = remaining[name_offset..name_end]
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]))
                 .collect::<Vec<_>>();
             Some(
@@ -1150,7 +1154,9 @@ impl FileNameAttr {
         let name_raw = &raw[name_off..name_off + name_len * 2];
         let name = String::from_utf16(
             &name_raw
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|b| u16::from_le_bytes([b[0], b[1]]))
                 .collect::<Vec<_>>(),
         )

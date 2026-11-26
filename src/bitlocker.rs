@@ -252,7 +252,7 @@ impl BitLockerLayout {
                 options.expected_sector_size
             )));
         }
-        if volume_len % sector_size != 0 {
+        if !volume_len.is_multiple_of(sector_size) {
             return Err(invalid_input(format!(
                 "BitLocker volume length {volume_len} is not a multiple of sector size {sector_size}"
             )));
@@ -599,12 +599,12 @@ fn parse_metadata_copy<T: Read + Seek>(
                 length: le_u64(&metadata, entry_offset + 16)
                     .map_err(|e| CopyFailure::Corrupt(e.to_string()))?,
             };
-            if let Some(previous) = declared_header_range {
-                if previous != entry_range {
-                    return Err(CopyFailure::Corrupt(
-                        "multiple FVE volume-header entries disagree".into(),
-                    ));
-                }
+            if let Some(previous) = declared_header_range
+                && previous != entry_range
+            {
+                return Err(CopyFailure::Corrupt(
+                    "multiple FVE volume-header entries disagree".into(),
+                ));
             }
             declared_header_range = Some(entry_range);
         }
@@ -646,7 +646,7 @@ fn interpret_encrypted_boundary(
         return Ok((volume_len, EncryptedBoundaryInterpretation::NotPresent));
     }
 
-    let relative = (raw <= volume_len && raw % sector_size == 0).then_some(raw);
+    let relative = (raw <= volume_len && raw.is_multiple_of(sector_size)).then_some(raw);
     let absolute = raw
         .checked_sub(partition_offset)
         .filter(|boundary| *boundary <= volume_len && *boundary % sector_size == 0);
@@ -716,7 +716,7 @@ fn validate_range(
     sector_size: u64,
     label: &str,
 ) -> std::io::Result<()> {
-    if range.offset % sector_size != 0 || range.length % sector_size != 0 {
+    if !range.offset.is_multiple_of(sector_size) || !range.length.is_multiple_of(sector_size) {
         return Err(invalid_data(format!(
             "BitLocker {label} is not sector aligned"
         )));
@@ -736,6 +736,10 @@ fn ranges_overlap(first: BitLockerRange, second: BitLockerRange) -> bool {
     first.offset < second.end() && second.offset < first.end()
 }
 
+#[expect(
+    clippy::large_enum_variant,
+    reason = "Keep cipher schedules inline instead of adding heap allocations to the block reader."
+)]
 pub enum BitLockerXts {
     Aes128(Xts128<Aes128>),
     Aes256(Xts128<Aes256>),
@@ -964,7 +968,9 @@ impl<T: Read + Seek> BitLockerStream<T> {
         output: &mut [u8],
     ) -> std::io::Result<()> {
         let sector_size = self.layout.sector_size as usize;
-        if output.len() != sector_size || logical_sector_start % self.layout.sector_size != 0 {
+        if output.len() != sector_size
+            || !logical_sector_start.is_multiple_of(self.layout.sector_size)
+        {
             return Err(invalid_input(
                 "internal BitLocker sector read is not aligned",
             ));
@@ -1353,7 +1359,7 @@ mod tests {
     }
 
     fn encrypt_sectors(xts: &mut BitLockerXts, data: &mut [u8], first_sector: u64) {
-        for (index, sector) in data.chunks_exact_mut(SECTOR_SIZE).enumerate() {
+        for (index, sector) in data.as_chunks_mut::<SECTOR_SIZE>().0.iter_mut().enumerate() {
             let sector_number = first_sector + index as u64;
             match xts {
                 BitLockerXts::Aes128(value) => value.encrypt_area(

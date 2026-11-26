@@ -503,7 +503,9 @@ fn read_utf16_name(
     }
     let raw = &buf[name_off..name_off + name_len];
     String::from_utf16(
-        &raw.chunks_exact(2)
+        &raw.as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| u16::from_le_bytes([b[0], b[1]]))
             .collect::<Vec<_>>(),
     )
