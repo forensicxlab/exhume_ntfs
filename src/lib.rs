@@ -1302,7 +1302,15 @@ fn validate_nonresident_extents(extents: &[NonResidentExtent<'_>]) -> Result<(),
             return Err("non-resident extent set mixes different streams".into());
         }
         if header.flags & 0x0001 != 0 || header.flags & 0x4000 != 0 {
-            return Err("compressed or EFS-encrypted NTFS streams are not supported".into());
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                if header.flags & 0x4000 != 0 {
+                    "EFS-encrypted NTFS streams are not supported"
+                } else {
+                    "compressed NTFS streams are not supported"
+                },
+            )
+            .into());
         }
         if previous_high.is_some_and(|high| non_resident.lowest_vcn <= high) {
             return Err("overlapping or duplicate non-resident extents".into());
